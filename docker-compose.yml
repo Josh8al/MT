@@ -1,0 +1,15 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: master_thesis_db
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: mtproj
+      POSTGRES_DB: master_thesis
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+volumes:
+  pgdata:
