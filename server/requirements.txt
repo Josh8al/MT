@@ -12,7 +12,7 @@ python-dotenv
 
 langgraph
 langgraph-checkpoint-postgres
-langchain-xai
+langchain-groq
 
 pytest
 pytest-asyncio
