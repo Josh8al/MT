@@ -46,8 +46,37 @@ async def add_message(
 async def create_handoff(
     session: AsyncSession, conversation: Conversation, reason: str
 ) -> Handoff:
-    handoff = Handoff(conversation_id=conversation.id, reason=reason)
-    conversation.status = "handed_off"
+    locked = (
+        await session.execute(
+            select(Conversation)
+            .where(Conversation.id == conversation.id)
+            .with_for_update()
+        )
+    ).scalar_one()
+
+    existing = (
+        await session.execute(
+            select(Handoff)
+            .where(
+                Handoff.conversation_id == locked.id,
+                Handoff.status.in_(("open", "assigned")),
+            )
+            .order_by(Handoff.created_at.desc())
+        )
+    ).scalars().first()
+
+    if existing is not None:
+        locked.status = "handed_off"
+        await session.commit()
+        await session.refresh(existing)
+        return existing
+
+    handoff = Handoff(
+        conversation_id=locked.id,
+        reason=reason,
+        status="open",
+    )
+    locked.status = "handed_off"
     session.add(handoff)
     await session.commit()
     await session.refresh(handoff)

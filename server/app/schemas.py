@@ -91,3 +91,26 @@ class HandoffOut(ORM):
     reason: str
     assigned_to: str | None
     created_at: datetime
+
+class ReturnEligibilityOut(BaseModel):
+    eligible: bool
+    reason: str
+    days_left: int | None = None
+    refund_amount: Decimal | None = None
+
+
+class ReturnCreate(BaseModel):
+    quantity: int = Field(default=1, ge=1)
+    reason: str = Field(min_length=3)
+
+
+class ReturnOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    order_item_id: uuid.UUID
+    quantity: int
+    reason: str
+    status: str
+    refund_amount: Decimal
+    created_at: datetime

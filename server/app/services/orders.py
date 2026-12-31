@@ -19,22 +19,27 @@ async def list_orders(
     return list(result.scalars())
 
 
-async def get_order(session: AsyncSession, order_id: uuid.UUID) -> Order | None:
+async def get_order(
+    session: AsyncSession, order_id: uuid.UUID, customer_id: uuid.UUID, for_update: bool=False,
+) -> Order | None:
     query = (
         select(Order)
-        .where(Order.id == order_id)
+        .where(Order.id == order_id, Order.customer_id == customer_id)
         .options(selectinload(Order.items).selectinload(OrderItem.product))
     )
+    if for_update:
+        query = query.with_for_update()
     result = await session.execute(query)
     return result.scalar_one_or_none()
 
-
-async def cancel_order(session: AsyncSession, order_id: uuid.UUID) -> Order | None:
-    order = await get_order(session, order_id)
+async def cancel_order(session: AsyncSession, order_id: uuid.UUID, customer_id: uuid.UUID) -> Order | None:
+    order = await get_order(session, order_id, customer_id, for_update=True)
     if order is None:
         return None
     if order.status not in CANCELLABLE:
         raise ValueError(f"An order with status '{order.status}' cannot be cancelled")
     order.status = "cancelled"
+    for item in order.items:
+        item.product.stock += item.quantity
     await session.commit()
     return order

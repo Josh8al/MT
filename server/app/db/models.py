@@ -1,12 +1,19 @@
 import uuid
 from datetime import datetime
 from decimal import Decimal
+from pgvector.sqlalchemy import Vector
 
-from sqlalchemy import DateTime, ForeignKey, Numeric, String, Text, func
+from sqlalchemy import DateTime, ForeignKey, Numeric, String, Text, func, true
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+
+returnable: Mapped[bool] = mapped_column(default=True, server_default=true())
+
+delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+returns: Mapped[list["ReturnRequest"]] = relationship(back_populates="order_item")
 
 
 class Customer(Base):
@@ -36,6 +43,7 @@ class Product(Base):
     price: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     stock: Mapped[int] = mapped_column(default=0)
     attributes: Mapped[dict] = mapped_column(JSONB, default=dict)
+    returnable: Mapped[bool] = mapped_column(default=True, server_default=true())
 
 
 class Order(Base):
@@ -49,7 +57,7 @@ class Order(Base):
     placed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
-
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     customer: Mapped["Customer"] = relationship(back_populates="orders")
     items: Mapped[list["OrderItem"]] = relationship(back_populates="order")
 
@@ -65,6 +73,7 @@ class OrderItem(Base):
 
     order: Mapped["Order"] = relationship(back_populates="items")
     product: Mapped["Product"] = relationship()
+    returns: Mapped[list["ReturnRequest"]] = relationship(back_populates="order_item")
 
 
 class Conversation(Base):
@@ -109,3 +118,27 @@ class Handoff(Base):
     )
 
     conversation: Mapped["Conversation"] = relationship(back_populates="handoffs")
+
+class ReturnRequest(Base):
+    __tablename__ = "return_requests"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    order_item_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("order_items.id"))
+    quantity: Mapped[int]
+    reason: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20), default="requested")
+    refund_amount: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    order_item: Mapped["OrderItem"] = relationship(back_populates="returns")
+
+class PolicyChunk(Base):
+    __tablename__ = "policy_chunks"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    section: Mapped[str] = mapped_column(String(200))
+    content: Mapped[str] = mapped_column(Text)
+    embedding: Mapped[list[float]] = mapped_column(Vector(384))
+

@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_session
+from app.dependencies import get_current_customer_id
 from app.schemas import OrderDetailOut, OrderOut, TrackingOut
 from app.services import customers as customer_svc
 from app.services import orders as svc
@@ -23,8 +24,8 @@ async def customer_orders(
 
 
 @router.get("/orders/{order_id}", response_model=OrderDetailOut)
-async def get_order(order_id: uuid.UUID, session: AsyncSession = Depends(get_session)):
-    order = await svc.get_order(session, order_id)
+async def get_order(order_id: uuid.UUID, session: AsyncSession = Depends(get_session), customer_id: uuid.UUID = Depends(get_current_customer_id)):
+    order = await svc.get_order(session, order_id, customer_id)
     if order is None:
         raise HTTPException(404, "Order not found")
     return order
@@ -32,9 +33,9 @@ async def get_order(order_id: uuid.UUID, session: AsyncSession = Depends(get_ses
 
 @router.get("/orders/{order_id}/tracking", response_model=TrackingOut)
 async def get_tracking(
-    order_id: uuid.UUID, session: AsyncSession = Depends(get_session)
+    order_id: uuid.UUID, session: AsyncSession = Depends(get_session), customer_id: uuid.UUID = Depends(get_current_customer_id)
 ):
-    order = await svc.get_order(session, order_id)
+    order = await svc.get_order(session, order_id, customer_id)
     if order is None:
         raise HTTPException(404, "Order not found")
     return TrackingOut(
@@ -42,12 +43,13 @@ async def get_tracking(
     )
 
 
+
 @router.post("/orders/{order_id}/cancel", response_model=OrderOut)
 async def cancel_order(
-    order_id: uuid.UUID, session: AsyncSession = Depends(get_session)
+    order_id: uuid.UUID, session: AsyncSession = Depends(get_session), customer_id: uuid.UUID = Depends(get_current_customer_id)
 ):
     try:
-        order = await svc.cancel_order(session, order_id)
+        order = await svc.cancel_order(session, order_id, customer_id)
     except ValueError as e:
         raise HTTPException(409, str(e))
     if order is None:

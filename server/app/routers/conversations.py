@@ -52,21 +52,23 @@ async def send_message(
     session: AsyncSession = Depends(get_session),
 ):
     conversation = await _get_or_404(session, conversation_id)
-    await svc.add_message(session, conversation_id, "user", body.content)
-
+    user_msg = await svc.add_message(session, conversation_id, "user", body.content)
+    
     if conversation.status == "handed_off":
-        reply = "A human agent has been notified and will reply here soon."
-    else:
-        customer = await customer_svc.get_customer(session, conversation.customer_id)
-        history = await svc.list_messages(session, conversation_id)
-        try:
-            reply = await run_agent(session, conversation, customer, history)
-        except Exception:
-            logger.exception("Agent call failed")
-            raise HTTPException(502, "The assistant is unavailable right now")
-
-    return await svc.add_message(session, conversation_id, "assistant", reply)
-
+        return user_msg
+    
+    history = await svc.list_messages(session, conversation_id)
+    customer = await customer_svc.get_customer(session, conversation.customer_id)
+    try:
+        reply = await run_agent(session, conversation, customer, history)
+    except Exception:
+        logger.exception("Agent failed for conversation %s", conversation_id)
+        reply = (
+            "I'm having trouble processing that right now. "
+            "I've flagged this conversation for a human agent to follow up."
+        )
+        await svc.create_handoff(session, conversation, "Agent error during reply")    await svc.add_message(session, conversation_id, "assistant", reply)
+    return user_msg
 
 @router.post("/{conversation_id}/handoff", response_model=HandoffOut, status_code=201)
 async def request_handoff(
